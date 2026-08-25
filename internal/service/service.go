@@ -80,9 +80,12 @@ func (s *Service) IngestCapture(b capture.IngestBatch) (model.Capture, bool, err
 	} else if ok {
 		return existing, true, nil
 	}
-	created, err := s.store.CreateCapture(cap)
+	created, duplicate, err := s.store.CreateCaptureOrGet(cap)
 	if err != nil {
 		return model.Capture{}, false, err
+	}
+	if duplicate {
+		return created, true, nil
 	}
 	for i := range recs {
 		recs[i].CaptureID = created.ID

@@ -13,20 +13,41 @@ import (
 // unique fingerprint makes duplicate uploads idempotent: a second upload of
 // the same query+records returns the existing row.
 func (s *Store) CreateCapture(c model.Capture) (model.Capture, error) {
+	created, _, err := s.CreateCaptureOrGet(c)
+	return created, err
+}
+
+// CreateCaptureOrGet atomically inserts a capture or returns the row that won
+// a concurrent insert for the same fingerprint.
+func (s *Store) CreateCaptureOrGet(c model.Capture) (model.Capture, bool, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	res, err := s.db.Exec(
 		`INSERT INTO captures (label, source, query_name, query_type, state, clock_skew_seconds, fingerprint, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(fingerprint) DO NOTHING`,
 		c.Label, c.Source, c.QueryName, c.QueryType, string(c.State), c.ClockSkew, c.Fingerprint, now, now,
 	)
 	if err != nil {
-		return model.Capture{}, err
+		return model.Capture{}, false, err
 	}
-	id, _ := res.LastInsertId()
+	if affected, _ := res.RowsAffected(); affected == 0 {
+		existing, ok, err := s.CaptureByFingerprint(c.Fingerprint)
+		if err != nil {
+			return model.Capture{}, false, err
+		}
+		if !ok {
+			return model.Capture{}, false, fmt.Errorf("capture fingerprint disappeared after conflict")
+		}
+		return existing, true, nil
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return model.Capture{}, false, err
+	}
 	c.ID = id
 	c.CreatedAt = time.Now().UTC()
 	c.UpdatedAt = c.CreatedAt
-	return c, nil
+	return c, false, nil
 }
 
 // CaptureByFingerprint looks up a capture by its idempotency fingerprint.
