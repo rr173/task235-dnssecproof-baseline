@@ -95,6 +95,12 @@ func (s *Store) UpdateCaptureState(id int64, from, to model.BatchState) error {
 	return nil
 }
 
+// RestoreVerification returns a batch to the state it had before a failed
+// verification attempt, so operators can correct the evidence and retry.
+func (s *Store) RestoreVerification(id int64, to model.BatchState) error {
+	return s.UpdateCaptureState(id, model.BatchVerifying, to)
+}
+
 // SetClockSkew records the inferred responder clock skew on a capture.
 func (s *Store) SetClockSkew(id int64, skew int64) error {
 	_, err := s.db.Exec(

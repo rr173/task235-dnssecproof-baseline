@@ -5,7 +5,7 @@ package model
 // returns ErrConflict.
 var ValidTransitions = map[BatchState][]BatchState{
 	BatchReceiving:    {BatchVerifying, BatchInsufficient},
-	BatchVerifying:    {BatchInsufficient, BatchConfirmed},
+	BatchVerifying:    {BatchReceiving, BatchInsufficient, BatchConfirmed},
 	BatchInsufficient: {BatchVerifying, BatchConfirmed, BatchSealed},
 	// A confirmed batch may be re-verified after records are corrected; a
 	// sealed batch is terminal and immutable.

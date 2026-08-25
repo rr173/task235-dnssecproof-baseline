@@ -145,6 +145,12 @@ func (s *Service) VerifyCapture(captureID int64) (model.ChainProof, error) {
 	if err := s.store.UpdateCaptureState(captureID, cap.State, model.BatchVerifying); err != nil {
 		return model.ChainProof{}, err
 	}
+	completed := false
+	defer func() {
+		if !completed {
+			_ = s.store.RestoreVerification(captureID, cap.State)
+		}
+	}()
 
 	records, err := s.store.ListRecords(captureID)
 	if err != nil {
@@ -187,6 +193,7 @@ func (s *Service) VerifyCapture(captureID int64) (model.ChainProof, error) {
 	if err := s.store.UpdateCaptureState(captureID, model.BatchVerifying, dst); err != nil {
 		return model.ChainProof{}, err
 	}
+	completed = true
 	proof.CheckedAt = time.Now().UTC()
 	return proof, nil
 }

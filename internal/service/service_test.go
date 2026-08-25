@@ -54,8 +54,8 @@ func TestNSECIntervalCovers(t *testing.T) {
 // interval logic.
 func TestNSEC3HashCoverage(t *testing.T) {
 	rec := model.DNSRecord{
-		Name: "00000000000000000000000000000000",
-		Type: model.TypeNSEC3,
+		Name:  "00000000000000000000000000000000",
+		Type:  model.TypeNSEC3,
 		RData: "1 0 0 - vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv NS SOA",
 	}
 	ivs := coverage.NewNSEC3Intervals([]model.DNSRecord{rec})
@@ -194,6 +194,32 @@ func TestVerifyBrokenThenComplete(t *testing.T) {
 	}
 	if len(snaps) == 0 || snaps[0].State != "published" {
 		t.Fatalf("snapshot did not survive restart: %+v", snaps)
+	}
+}
+
+func TestVerifyFailureRestoresBatchForRetry(t *testing.T) {
+	st := newTestStore(t)
+	svc := New(st)
+	b := capture.IngestBatch{
+		Label: "retry", Source: "test", QueryLine: "nx.example.com. IN A",
+		Records: []string{"example.com. 60 IN SOA ns.example.com. hostmaster.example.com. 1 2 3 4 5"},
+	}
+	cap1, _, err := svc.IngestCapture(b)
+	if err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	if _, err := svc.VerifyCapture(cap1.ID); err == nil {
+		t.Fatal("verification without an anchor should fail")
+	}
+	state, err := svc.GetCapture(cap1.ID)
+	if err != nil || state.State != model.BatchReceiving {
+		t.Fatalf("failed verification left state=%s err=%v", state.State, err)
+	}
+	if _, err := svc.AddAnchor(cap1.ID, model.TrustAnchor{Zone: "example.com", KeyTag: 1, Algorithm: 8, PublicKey: "key"}); err != nil {
+		t.Fatalf("add anchor after failure: %v", err)
+	}
+	if _, err := svc.VerifyCapture(cap1.ID); err != nil {
+		t.Fatalf("retry after correction: %v", err)
 	}
 }
 
