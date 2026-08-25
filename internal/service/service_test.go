@@ -223,6 +223,48 @@ func TestVerifyFailureRestoresBatchForRetry(t *testing.T) {
 	}
 }
 
+func TestPublishingSnapshotSupersedesPreviousVersion(t *testing.T) {
+	st := newTestStore(t)
+	svc := New(st)
+	b := capture.IngestBatch{Label: "snap", Source: "test", QueryLine: "nx.example.com. IN A", Records: []string{
+		"example.com. 60 IN SOA ns.example.com. hostmaster.example.com. 1 2 3 4 5",
+	}}
+	cap1, _, err := svc.IngestCapture(b)
+	if err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	if _, err := svc.AddAnchor(cap1.ID, model.TrustAnchor{Zone: "example.com", KeyTag: 1, Algorithm: 8, PublicKey: "key"}); err != nil {
+		t.Fatalf("anchor: %v", err)
+	}
+	if _, err := svc.VerifyCapture(cap1.ID); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	first, err := svc.PublishSnapshot(cap1.ID, "first")
+	if err != nil {
+		t.Fatalf("publish first: %v", err)
+	}
+	second, err := svc.PublishSnapshot(cap1.ID, "second")
+	if err != nil {
+		t.Fatalf("publish second: %v", err)
+	}
+	if first.State != model.SnapshotPublished || second.State != model.SnapshotPublished {
+		t.Fatalf("published states: first=%s second=%s", first.State, second.State)
+	}
+	snaps, err := svc.ListSnapshots(cap1.ID)
+	if err != nil {
+		t.Fatalf("list snapshots: %v", err)
+	}
+	var live int
+	for _, snap := range snaps {
+		if snap.State == model.SnapshotPublished {
+			live++
+		}
+	}
+	if live != 1 {
+		t.Fatalf("expected one live snapshot, got %d: %+v", live, snaps)
+	}
+}
+
 // TestParseQuery validates query line parsing and name encoding rejection.
 func TestParseQuery(t *testing.T) {
 	name, qtype, err := capture.ParseQueryName("nx.example.com. IN A")

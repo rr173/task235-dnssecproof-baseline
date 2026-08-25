@@ -32,10 +32,28 @@ func (s *Store) PublishSnapshot(id int64) (model.DiagnosisSnapshot, error) {
 	if !model.CanTransitionSnapshot(snap.State, model.SnapshotPublished) {
 		return model.DiagnosisSnapshot{}, model.ErrConflict
 	}
-	_, err = s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return model.DiagnosisSnapshot{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(
+		`UPDATE snapshots SET state = ?, superseded_at = ?
+		 WHERE capture_id = ? AND state = ? AND id <> ?`,
+		string(model.SnapshotSuperseded), time.Now().UTC().Format(time.RFC3339),
+		snap.CaptureID, string(model.SnapshotPublished), id); err != nil {
+		return model.DiagnosisSnapshot{}, err
+	}
+	result, err := tx.Exec(
 		`UPDATE snapshots SET state = ? WHERE id = ? AND state = ?`,
 		string(model.SnapshotPublished), id, string(model.SnapshotDraft))
 	if err != nil {
+		return model.DiagnosisSnapshot{}, err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return model.DiagnosisSnapshot{}, model.ErrConflict
+	}
+	if err := tx.Commit(); err != nil {
 		return model.DiagnosisSnapshot{}, err
 	}
 	snap.State = model.SnapshotPublished
