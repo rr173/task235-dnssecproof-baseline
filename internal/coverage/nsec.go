@@ -90,7 +90,8 @@ func CoverNSEC(intervals []NSECInterval, name string) (NSECInterval, bool) {
 		}
 		afterOwner := CanonicalOrder(iv.Owner, cn) < 0
 		beforeNext := CanonicalOrder(cn, iv.Next) <= 0
-		if afterOwner && beforeNext {
+		wraps := CanonicalOrder(iv.Owner, iv.Next) > 0
+		if (afterOwner && beforeNext) || (wraps && (afterOwner || beforeNext)) {
 			return iv, true
 		}
 	}

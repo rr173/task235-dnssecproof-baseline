@@ -22,6 +22,19 @@ func TestNSEC3WrapAndZeroLengthIntervals(t *testing.T) {
 	}
 }
 
+func TestNSECCoverageHandlesCanonicalOrderWrap(t *testing.T) {
+	intervals := NewNSECIntervals([]model.DNSRecord{{Name: "z.example.com", Type: model.TypeNSEC, RData: "a.example.com. NS"}})
+	if _, ok := CoverNSEC(intervals, "a.example.com"); !ok {
+		t.Fatal("wrapped NSEC interval must include its next endpoint")
+	}
+	if _, ok := CoverNSEC(intervals, "zz.example.com"); !ok {
+		t.Fatal("wrapped NSEC interval must include names after its owner")
+	}
+	if _, ok := CoverNSEC(intervals, "m.example.com"); ok {
+		t.Fatal("middle of a wrapped gap must not be covered")
+	}
+}
+
 func TestWildcardENTAndClosestEncloser(t *testing.T) {
 	intervals := NewNSECIntervals([]model.DNSRecord{{Name: "example.com", Type: model.TypeNSEC, RData: "child.a.example.com. NS"}})
 	ent := CheckEmptyNonTerminal(intervals, "a.example.com")
